@@ -263,45 +263,4 @@
 
     </sect1>
 
-    <!-- ================================================================== -->
-
-    <sect1 xml:id="export">
-        <title>Exporting the App</title>
-
-        <para>Once you have created the first pages of an application, it is a good idea to export
-            it to a folder on disk. One way to do this is choose <guimenuitem>Application,
-            Download</guimenuitem> from the menu to create a <literal>.xar</literal> archive of the
-            application. You can however also export the app to the file system which has the
-            advantage that you can continue working on the app and have eXide keep track of which
-            files were modified since the last export. With a copy on the file system you can also
-            add it to a version control system like GIT or SVN.</para>
-        <para>To create an export to the file system, click choose <guimenuitem>Application,
-            Synchronize</guimenuitem> from the menu. In the popup dialog, fill in the path to the
-            desired <emphasis>Target directory</emphasis>: </para>
-        <itemizedlist>
-            <listitem>
-                <para>If you are accessing eXist-db on a server, not the machine you are opening
-                    eXide in, this must point to a directory <emphasis>on the server</emphasis>
-                    running eXist-db, not your local file system.</para>
-            </listitem>
-            <listitem>
-                <para>If you are running eXist from your own machine use this.</para>
-            </listitem>
-        </itemizedlist>
-
-        <para>The <guimenuitem>Start time</guimenuitem> can be ignored for now. It will show the
-            date/time of your last export when you synchronize again.</para>
-        <figure>
-            <title>Synchronize Dialog</title>
-            <mediaobject>
-                <imageobject>
-                    <imagedata fileref="assets/sync-dialog.png"/>
-                </imageobject>
-            </mediaobject>
-        </figure>
-        <para>Clicking on <guimenuitem>Synchronize</guimenuitem> starts the export. The names of the
-            resources written show up in the table at the bottom of the dialog.</para>
-    </sect1>
-
-
 </article>
