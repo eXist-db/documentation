@@ -1,3 +1,3 @@
-$ pfexec groupadd exist
-$ pfexec useradd -c "eXist Native XML Database" -d /home/exist -g exist -m exist
-$ pfexec chown -R exist:exist /opt/eXist
+$ sudo groupadd --system existdb
+$ sudo useradd --system --gid existdb --home-dir /opt/existdb --shell /usr/sbin/nologin existdb
+$ sudo chown -R existdb:existdb /opt/existdb

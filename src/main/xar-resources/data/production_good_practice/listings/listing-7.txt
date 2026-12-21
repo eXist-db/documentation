@@ -1,0 +1,13 @@
+[Service]
+User=existdb
+Group=existdb
+NoNewPrivileges=true
+# make the whole file system read-only ...
+ProtectSystem=strict
+# ... except for the directories eXist-db has to write to
+ReadWritePaths=/opt/existdb/data /opt/existdb/logs
+ProtectHome=true
+PrivateTmp=true
+# restrict network access if eXist-db needs no, or only specific, outbound connections
+IPAddressDeny=any
+IPAddressAllow=localhost 10.0.0.0/8

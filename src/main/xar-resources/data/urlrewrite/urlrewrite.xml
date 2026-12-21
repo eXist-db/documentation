@@ -329,14 +329,30 @@ Content-Length: 0</programlisting>
     </sect2>
     <sect2 xml:id="cache-control">
       <title>The <tag>cache-control</tag> Option</title>
-      <para>The <tag>cache-control</tag> element is used to tell the URL Rewriting framework if the
-        mapping used to rewrite the input URL to its dispatch rule should be cached. It has a single
-        attribute: <literal>cache="yes|no"</literal>. </para>
-      <para>Internally the URL Rewriting framework maintains a mapping between input URLs and
-        dispatch rules. When the cache is enabled, the <literal>controller.xq</literal> script only
-        needs to be executed once for each distinct input URL. Subsequent requests for the same URL
-        will be served from the cache.</para>
-      <programlisting language="xml" xlink:href="listings/listing-21.xml"/>
+      <warning>
+        <para>There is exactly one valid use case for <literal>cache="yes"</literal>: routing
+            <literal>GET</literal> requests to public static assets, such as images, stylesheets
+          and scripts. A cached result circumvents the login and any other logic within the
+          controller.</para>
+      </warning>
+      <para>The <tag>cache-control</tag> element is meant for serving public static assets, such
+        as images, stylesheets and scripts. For these the controller returns the same result for
+        every request, so it does not have to run each time.</para>
+      <para>The element has a single attribute: <literal>cache="yes|no"</literal>. With
+          <literal>cache="yes"</literal> the URL Rewriting framework stores what the
+          <literal>controller.xq</literal> script returned for a URL. For every later request to the
+        same URL it uses the stored result and does not execute the controller script again.
+        Without the element nothing is cached.</para>
+      <para>Return the element only for paths which hold nothing but public static assets:</para>
+      <programlisting language="xquery" xlink:href="listings/listing-21.txt"/>
+      <para>Because the controller does not run for a cached URL, nothing it would do takes place:
+        no login check and no other logic. The headers and the user of a request make no
+        difference, the stored result is used for all of them. Do not return the element for
+        anything that needs a login, and not where the result of the controller depends on the
+        parameters, the headers, the user or the HTTP method of a request.</para>
+      <para>Since eXist-db 6.4.2 a result is stored for <literal>GET</literal> and
+          <literal>HEAD</literal> requests only, and separately for each query string. Earlier
+        versions also use it for every other HTTP method and for every query string.</para>
       <para>Note: Only the URL rewrite rule is cached. The HTTP response itself is not cached. The
           <literal>cache-control</literal> setting is completely unrelated to HTTP Cache Headers in
         the HTTP Response and any client-side caching within a web browser.</para>

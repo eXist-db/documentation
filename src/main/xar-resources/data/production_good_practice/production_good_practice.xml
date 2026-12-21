@@ -5,7 +5,7 @@
     xmlns:xlink="http://www.w3.org/1999/xlink">
     <info>
         <title>Production Use - Good Practice</title>
-        <date>1Q20</date>
+        <date>4Q26</date>
         <keywordset>
             <keyword>operations</keyword>
         </keywordset>
@@ -20,6 +20,66 @@
     <para>The concepts laid out within this document should not be considered absolute or accepted
         wholesale - they should rather be used as suggestions to guide users in their eXist-db
         deployments.</para>
+
+    <!-- ================================================================== -->
+
+    <sect1 xml:id="internet-facing">
+        <title>Instances Reachable from the Internet</title>
+
+        <para>eXist-db is an application platform, and a query can do much more than just read
+            documents within it. Depending on the server's version and its settings, it can also
+            reach files on the filesystem of the server and make calls to other hosts.
+            A default installation is set up for convenience, not for exposure to untrusted
+            networks. It ships with open query interfaces, development tools, and a
+            <code>guest</code> account with a well-known password, and it accepts XQuery from
+            anonymous users over the REST API.</para>
+        <important>
+            <para>An instance that can be reached from the internet with these defaults is not
+                sufficiently protected. If your instance can be reached from outside your
+                organisation, we recommend that you do the following first.
+                Each step is explained in more detail further down.</para>
+        </important>
+        <orderedlist>
+            <listitem>
+                <para>Change the password of the <code>admin</code> account to a strong one,
+                    see <xref linkend="exist-perm"/>.</para>
+            </listitem>
+            <listitem>
+                <para>Upgrade to eXist-db 6.4.2 or later. If that is not possible yet, follow the
+                    steps in <link xlink:href="security-defaults#cannot-upgrade">If You Cannot
+                    Upgrade</link>.</para>
+            </listitem>
+            <listitem>
+                <para>Restrict query execution over the REST API to authenticated users, see <xref
+                    linkend="sect-attack-surface"/>.</para>
+            </listitem>
+            <listitem>
+                <para>Stop anonymous access over XML-RPC, see <xref linkend="xmlrpc"/>.</para>
+            </listitem>
+            <listitem>
+                <para>Change the password of the <code>guest</code> account, see
+                    <xref linkend="exist-perm"/>.</para>
+            </listitem>
+            <listitem>
+                <para>Restrict eXide to authenticated users, or remove it, see <xref
+                    linkend="packages"/>.</para>
+            </listitem>
+            <listitem>
+                <para>Uninstall every package you do not need, see <xref linkend="packages"
+                    />.</para>
+            </listitem>
+            <listitem>
+                <para>Put the instance behind a reverse proxy that forwards only the paths your
+                    application uses, and bind eXist-db itself to <code>127.0.0.1</code>, see <xref
+                    linkend="web-deploy"/>.</para>
+            </listitem>
+            <listitem>
+                <para>Make sure that eXist-db does not run as a privileged user such as
+                    <code>root</code>, see <xref linkend="os-perm"/>.</para>
+            </listitem>
+        </orderedlist>
+        <para>Restart eXist-db after changing <literal>web.xml</literal>.</para>
+    </sect1>
 
     <!-- ================================================================== -->
 
@@ -185,6 +245,30 @@
                         <listitem>
                             <para>The password of the admin account is blank by default! Ensure that
                                 you set a decent password.</para>
+                            <programlisting language="xquery">sm:passwd('admin', 'a-strong-password')</programlisting>
+                        </listitem>
+                    </varlistentry>
+                    <varlistentry>
+                        <term><code>guest</code> account</term>
+                        <listitem>
+                            <para>Requests without credentials run as the <code>guest</code> user,
+                                and its default password <code>guest</code> is publicly known.
+                                Change it to a long random value, so that nobody can log in as
+                                guest:</para>
+                            <programlisting language="xquery">sm:passwd('guest', 'a-long-random-value')</programlisting>
+                            <para>Anonymous requests to the REST API and to applications served
+                                through URL rewriting still run as guest, so this does not replace
+                                the measures in <xref linkend="sect-attack-surface"/>.</para>
+                        </listitem>
+                    </varlistentry>
+                    <varlistentry>
+                        <term>User accounts</term>
+                        <listitem>
+                            <para>Treat the permission to run arbitrary XQuery as a privilege. An
+                                account that can submit arbitrary XQuery should be trusted roughly
+                                like a shell account for the operating system user eXist-db runs
+                                as. Review which accounts exist, remove test accounts, and give
+                                application users only the access they need.</para>
                         </listitem>
                     </varlistentry>
                     <varlistentry>
@@ -220,12 +304,37 @@
 
                 <para>eXist-db should be deployed and configured to run whilst following the
                     security best practices of the operating system on which it is deployed.</para>
-                <para>Typically we would recommend creating an <code>exist</code> user account and
-                    <code>exist</code> user group with <emphasis>no</emphasis> login privileges (no
-                    shell and empty password), changing the permissions of the eXist-db installation
-                    to be owned by that user and group. Then run eXist-db using those credentials.
-                    An example of this on OpenSolaris might be:</para>
+                <para>eXist-db runs XQuery inside its own process, so anything that is executed on
+                    the instance acts as the operating system user the process runs as. Running
+                    eXist-db as a dedicated, unprivileged user therefore limits the damage of any
+                    misuse. Do not run eXist-db as
+                    <code>root</code> (or as Administrator on Windows).</para>
+                <para>We recommend creating an <code>existdb</code> user account and
+                    <code>existdb</code> user group with <emphasis>no</emphasis> login privileges
+                    (no shell and no password), changing the ownership of the eXist-db installation
+                    to that user and group, and running eXist-db with those credentials. The
+                    account should own only eXist-db's own installation and data directories, and
+                    have no access to other users' home directories, credentials or system
+                    configuration. An example on Linux:</para>
                 <programlisting language="bash" xlink:href="listings/listing-2.txt"/>
+            </sect3>
+
+            <sect3 xml:id="os-sandbox">
+                <title>Sandboxing the Service</title>
+
+                <para>Restrict the service further, so that even eXist-db's own user can reach only
+                    what the service needs. On Linux with systemd, add options like these to the
+                    unit file:</para>
+                <programlisting xlink:href="listings/listing-7.txt"/>
+                <para>Use <code>ReadOnlyPaths=</code> or <code>InaccessiblePaths=</code> for
+                    sensitive directories, and consider making eXist-db's own webapp and autodeploy
+                    directories read-only where your setup allows it. Adjust
+                    <code>IPAddressAllow=</code> to the hosts eXist-db actually needs to reach.
+                    Check the result with <code>systemd-analyze security existdb.service</code>
+                    (use the name of your unit).</para>
+                <para>Without systemd, use equivalent measures: a container with a read-only root
+                    file system and restricted outbound network access, or an AppArmor or SELinux
+                    profile.</para>
             </sect3>
         </sect2>
 
@@ -294,10 +403,18 @@
                             <varlistentry>
                                 <term>XQuery submissions</term>
                                 <listitem>
-                                    <para>We recommend to restrict the REST servers ability to
-                                        execute XQuery code to authenticated users, by modifying:
+                                    <para>Since eXist-db 6.4.2 the REST server executes XQuery
+                                        code which comes with a request only for authenticated
+                                        users. Earlier versions of eXist-db 6 ship with this
+                                        enabled for anonymous users. Make sure that it is
+                                        restricted to authenticated users (or set it to
+                                        <code>disabled</code> if you do not submit queries over
+                                        REST) in
                                         <literal>$EXIST_HOME/etc/webapp/WEB-INF/web.xml</literal>:</para>
                                     <programlisting language="xml" xlink:href="listings/listing-5.xml"/>
+                                    <para>Use <code>authenticated</code> only with eXist-db 6.4.2 or
+                                        later. Version 6.4.1 then also refuses queries from
+                                        <code>admin</code>.</para>
                                 </listitem>
                             </varlistentry>
                             <varlistentry>
@@ -305,13 +422,44 @@
                                 <listitem>
                                     <para>In addition, we recommend to restrict the REST servers
                                         ability to execute XUpdate statements. Simply modify
-                                        <literal>$EXIST_HOME/etc/webapp/WEB-INF/web.xml</literal>by
-                                        changing the <code>param-value</code> from
-                                        <code>enabled</code> to <code>disabled</code>:</para>
+                                        <literal>$EXIST_HOME/etc/webapp/WEB-INF/web.xml</literal> by
+                                        changing the <code>param-value</code> to
+                                        <code>disabled</code>:</para>
                                     <programlisting language="xml" xlink:href="listings/listing-6.xml"/>
                                 </listitem>
                             </varlistentry>
+                            <varlistentry>
+                                <term>Server-side XSLT (<code>_xsl</code>)</term>
+                                <listitem>
+                                    <para>The REST server also applies the stylesheet which a
+                                        request names in its <code>_xsl</code> parameter. Since
+                                        eXist-db 6.4.2 you can limit this with the
+                                        <code>submission</code> attribute of
+                                        <code>&lt;transformer&gt;</code> in
+                                        <literal>etc/conf.xml</literal>: <code>authenticated</code>
+                                        (default), <code>enabled</code> or
+                                        <code>disabled</code>. Before 6.4.2 there is no such
+                                        setting: reject the parameter in your reverse proxy, see
+                                        <link xlink:href="security-defaults#cannot-upgrade">If You
+                                        Cannot Upgrade</link>.</para>
+                                </listitem>
+                            </varlistentry>
                         </variablelist>
+                    </listitem>
+                </varlistentry>
+                <varlistentry xml:id="xmlrpc" xreflabel="XML-RPC">
+                    <term>XML-RPC</term>
+                    <listitem>
+                        <para>The XML-RPC interface also executes XQuery code, and by default it
+                            runs requests without credentials as the <code>guest</code> user.
+                            Before eXist-db 6.4.2, leaving it open undoes the REST server settings
+                            above. Set
+                            <code>useDefaultUser</code> to <code>false</code> for the XML-RPC
+                            servlet in <literal>$EXIST_HOME/etc/webapp/WEB-INF/web.xml</literal>,
+                            so that requests without credentials are rejected:</para>
+                        <programlisting language="xml" xlink:href="listings/listing-8.xml"/>
+                        <para>If you do not use XML-RPC (the Java Admin Client and some tools do),
+                            remove its servlet mapping entirely.</para>
                     </listitem>
                 </varlistentry>
 
@@ -329,16 +477,75 @@
                             need WebDAV.</para>
                     </listitem>
                 </varlistentry>
+                <varlistentry xml:id="packages" xreflabel="Packages">
+                    <term>Packages</term>
+                    <listitem>
+                        <para>Look at every installed library and application package and ask
+                            whether it is really needed. Uninstall demo and sample applications,
+                            and the dashboard applications you do not use.</para>
+                        <para>eXide is a development tool and should not be installed on
+                            production systems. If you need it on an instance that others can
+                            reach, edit its <literal>configuration.xml</literal> to disallow guest
+                            access (<code>guest="no"</code>) or to disable query execution
+                            (<code>execute-query="no"</code>).</para>
+                    </listitem>
+                </varlistentry>
                 <varlistentry>
                     <term>Extension Modules</term>
                     <listitem>
                         <para>eXist-db loads several XQuery and Index extension modules by default.
                             You should modify the <tag>builtin-modules</tag> section of
                             <literal>etc/conf.xml</literal> and <emphasis>only</emphasis> load what
-                            you need for your application.</para>
+                            you need for your application. A module can be switched off with
+                            <code>enabled="no"</code>, also if it is not listed there by
+                            default:</para>
+                        <programlisting language="xml" xlink:href="listings/listing-9.xml"/>
+                        <para>Restart eXist-db afterwards and check that your applications still
+                            work.</para>
                             <para>If you make use of the Cache Module, you should make sure that it has either
                                 a <code>maximumSize</code> or <code>expireAfterAccess</code> bound configured,
                             this ensures that the Cache can consume all memory.</para>
+                    </listitem>
+                </varlistentry>
+                <varlistentry xml:id="util-eval">
+                    <term>Dynamic evaluation</term>
+                    <listitem>
+                        <para>We recommend that you avoid <code>util:eval</code>. Evaluating a dynamically
+                            built XQuery string is the XQuery counterpart of <code>eval</code> in
+                            other languages: if any part of the string comes from a request, an
+                            attacker can run their own code with the permissions of your
+                            application. Use function references, higher-order functions or
+                            <code>fn:function-lookup</code> instead.</para>
+                        <para>If no application on the instance needs it, disable it for the whole
+                            instance in <literal>etc/conf.xml</literal>:</para>
+                        <programlisting language="xml" xlink:href="listings/listing-14.xml"/>
+                        <para>This disables <code>util:eval</code>, <code>util:eval-inline</code>,
+                            <code>util:eval-with-context</code> and
+                            <code>util:eval-and-serialize</code>. Restart eXist-db afterwards.
+                            Development tools rely on it: eXide stops executing queries and parts
+                            of monex stop working, which is usually what you want on a production
+                            system.</para>
+                    </listitem>
+                </varlistentry>
+                <varlistentry xml:id="controller-fallback">
+                    <term>Controller fallback rules</term>
+                    <listitem>
+                        <para>Many older applications, including applications generated from older
+                            eXide templates, end the routing in their
+                            <literal>controller.xql</literal> with a catch-all rule like
+                            this:</para>
+                        <programlisting language="xquery" xlink:href="listings/listing-15.txt"/>
+                        <para>With this rule, any request that no other rule matched is handled
+                            directly: every stored resource the user may read is served, and every
+                            XQuery file in the application collection that the user may execute is
+                            run. This includes library modules, helper scripts, tests and admin
+                            queries that were never meant to be called over HTTP. Route only the
+                            paths your application uses, and end the controller with an explicit
+                            "not found":</para>
+                        <programlisting language="xquery" xlink:href="listings/listing-16.txt"/>
+                        <para>Check the installed applications for such rules, not only your
+                            own. See <link xlink:href="urlrewrite">URL Rewriting</link> for how
+                            controllers work.</para>
                     </listitem>
                 </varlistentry>
             </variablelist>
@@ -435,6 +642,16 @@
             allow external access directly to the Web Server only. If done correctly this means that
             web users will not be able to access any eXist-db services directly, except your
             application, which is proxyied into the Web Servers namespace.</para>
+        <para>Configure the proxy to forward <emphasis>only</emphasis> the URL paths and query
+            parameters your application actually uses, and to reject everything else. A proxy that
+            passes all of <code>/exist/*</code> through exposes every interface listed in <xref
+            linkend="sect-attack-surface"/>.</para>
+        <para>In addition, bind eXist-db itself to the loopback interface, so that only the proxy on
+            the same machine can reach it. Start eXist-db with
+            <code>-Djetty.host=127.0.0.1</code>, which covers both the HTTP and the HTTPS
+            connector, for example by setting <code>JAVA_OPTS</code>, or set the host in
+            <literal>etc/jetty/jetty-http.xml</literal> and
+            <literal>etc/jetty/jetty-ssl.xml</literal>.</para>
 
         <!-- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -->
 
@@ -453,5 +670,53 @@
                 or <code>$EXIST_HOME/etc/jetty/standalone/WEB-INF/web.xml</code> for standalone
                 deployments.</para>
         </sect2>
+    </sect1>
+
+    <!-- ================================================================== -->
+
+    <sect1 xml:id="dev-instances">
+        <title>Development and Test Instances</title>
+
+        <para>Development and test instances usually run with default settings: an empty
+            <code>admin</code> password, anonymous query execution, test accounts. Both Jetty and
+            <code>docker run -p</code> listen on <emphasis>all</emphasis> network interfaces by
+            default, so such an instance can be reached by everyone on the same network, whether
+            that is an office network or conference or café Wi-Fi. Bind every development and test
+            instance to the loopback interface (<code>127.0.0.1</code>).</para>
+        <variablelist>
+            <varlistentry>
+                <term>Docker</term>
+                <listitem>
+                    <para>Publish ports on the loopback interface only. Never use <code>-p
+                        8080:8080</code>, <code>-P</code> or <code>--network host</code>:</para>
+                    <programlisting language="bash" xlink:href="listings/listing-10.txt"/>
+                    <para>In docker compose, write <code>ports: ["127.0.0.1:8080:8080"]</code>.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Installed or built from source</term>
+                <listitem>
+                    <para>Bind Jetty to the loopback interface. <code>jetty.host</code> covers both
+                        the HTTP (8080) and the HTTPS (8443) connector:</para>
+                    <programlisting language="bash" xlink:href="listings/listing-11.txt"/>
+                </listitem>
+            </varlistentry>
+        </variablelist>
+        <para>Check all Docker containers, running and stopped. The following reads each
+            container's stored port configuration, so a container with a wrong binding is found
+            before someone starts it again:</para>
+        <programlisting language="bash" xlink:href="listings/listing-12.txt"/>
+        <para><code>EXPOSED</code> means that at least one port can be reached from outside the
+            machine. The port bindings of an existing container cannot be changed: remove the
+            container and create it again with <code>-p 127.0.0.1:…</code>. Containers using
+            <code>--network host</code> bypass port publishing entirely. You can find them
+            with:</para>
+        <programlisting language="bash">docker ps -aq | xargs -I{} docker inspect -f '{{.Name}} {{.HostConfig.NetworkMode}}' {} | grep -w host</programlisting>
+        <para>Check which ports are listening on the host. This covers installed instances and
+            running containers:</para>
+        <programlisting language="bash" xlink:href="listings/listing-13.txt"/>
+        <para>Every line must show <code>127.0.0.1</code> (or <code>[::1]</code>). If a line shows
+            <code>*</code>, <code>0.0.0.0</code> or <code>[::]</code>, stop the instance and start
+            it again bound to the loopback interface.</para>
     </sect1>
 </article>

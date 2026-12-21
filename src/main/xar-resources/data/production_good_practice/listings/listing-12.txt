@@ -1,0 +1,6 @@
+docker ps -aq | while read id; do
+  docker inspect -f '{{range $p,$b := .HostConfig.PortBindings}}{{range $b}}{{$p}}->{{if .HostIp}}{{.HostIp}}{{else}}0.0.0.0{{end}}:{{.HostPort}} {{end}}{{end}}' "$id" \
+  | grep -Eq '(^| )(0\.0\.0\.0|::|\[::\]|\*):' \
+    && echo "EXPOSED  $(docker inspect -f '{{.Name}}' "$id")" \
+    || echo "ok       $(docker inspect -f '{{.Name}}' "$id")"
+done
