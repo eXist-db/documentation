@@ -1,0 +1,584 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-model href="http://docbook.org/xml/5.0/rng/docbook.rng" schematypens="http://relaxng.org/ns/structure/1.0"?>
+<?xml-model href="http://docbook.org/xml/5.0/rng/docbook.rng" type="application/xml" schematypens="http://purl.oclc.org/dsdl/schematron"?>
+<article xmlns="http://docbook.org/ns/docbook" xmlns:xlink="http://www.w3.org/1999/xlink" version="5.0">
+    <info>
+        <title>Security Defaults</title>
+        <date>4Q26</date>
+        <keywordset>
+            <keyword>operations</keyword>
+            <keyword>application-development</keyword>
+        </keywordset>
+    </info>
+
+    <!-- ================================================================== -->
+
+    <para>eXist-db 6.4.2 fixes several security vulnerabilities. It also restricts what a query or a
+        stylesheet may reach outside the database, and it comes with safer default settings.</para>
+    <para><emphasis role="bold">We highly recommend to upgrade to eXist-db 6.4.2.</emphasis></para>
+    <para>This article is for everyone who operates an eXist-db instance or develops applications
+        for it. It explains the new rules and helps you in two situations:</para>
+    <itemizedlist>
+        <listitem>
+            <para>You <link linkend="upgrading">upgrade</link> and need to learn what to check in
+                settings and your apps.</para>
+        </listitem>
+        <listitem>
+            <para>You <link linkend="cannot-upgrade">cannot upgrade</link> and need to mitigate the
+                risks.</para>
+        </listitem>
+    </itemizedlist>
+
+    <!-- ================================================================== -->
+
+    <sect1 xml:id="concepts">
+        <title>The Rules</title>
+
+        <para>eXist-db accepts queries and stylesheets from outside: over the REST server, over
+            XML-RPC, and with the <code>_xsl</code> parameter of a request. Before eXist-db 6.4.2 it
+            also accepted them from the <code>guest</code> user, which means without a login.
+            Since 6.4.2 a login is required by default, see <xref linkend="restrict-submission"/>.
+            The new version also limits how much a query or a stylesheet can reach.</para>
+        <para>With version 6.4.2 we introduce a central authority that checks every URL and
+            determines if the request is allowed or not. It covers everything outside the database:
+            the files of the server and other hosts. The decision depends on the user who runs the
+            query or the stylesheet, and not on the function or the interface that is used. The
+            following table shows who may access what:</para>
+        <informaltable>
+            <tgroup cols="2">
+                <thead>
+                    <row>
+                        <entry><para>What is accessed</para></entry>
+                        <entry><para>Who may</para></entry>
+                    </row>
+                </thead>
+                <tbody>
+                    <row>
+                        <entry><para>Resources in the database</para></entry>
+                        <entry><para>As before: the <link xlink:href="security#permissions"
+                            >permissions</link> of the resource decide.</para></entry>
+                    </row>
+                    <row>
+                        <entry><para>The file system of the server</para></entry>
+                        <entry><para>Only members of the <code>dba</code> group.</para></entry>
+                    </row>
+                    <row>
+                        <entry><para>The network: fetching a URL or sending a request</para></entry>
+                        <entry><para>Members of the <code>dba</code> group and of the group named by
+                            <code>network-access-group</code> in <literal>etc/conf.xml</literal>.
+                            That is <code>system-network</code> by default. It is created without
+                            members.</para></entry>
+                    </row>
+                </tbody>
+            </tgroup>
+        </informaltable>
+        <para>The reason for this rule is that the permissions of the database do not protect what
+            lies outside of it. A user who can read files of the server can also read its
+            configuration, and a user who can connect to other hosts can reach services which are
+            only meant to be used inside your network.</para>
+        <para>Some default settings changed as well:</para>
+        <variablelist>
+            <varlistentry>
+                <term>Submitting queries and stylesheets</term>
+                <listitem>
+                    <para>The REST server and XML-RPC run a query, an XUpdate or a stylesheet which
+                        comes with a request only for a user who is logged in. Before, the
+                        <code>guest</code> user could submit them as well. Queries stored in the
+                        database are not affected.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>External entities</term>
+                <listitem>
+                    <para>An XML document can name external entities: files or URLs whose content
+                        the parser inserts into the document. eXist-db no longer loads them, because
+                        a document could use them to read files of the server. Entities which are
+                        declared in the document itself still work.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Extension modules</term>
+                <listitem>
+                    <para>The modules <code>jndi</code>, <code>mail</code>, <code>sql</code> and
+                        <code>xslfo</code> are disabled, because most installations do not need
+                        them. A module that is not listed in <literal>etc/conf.xml</literal> can
+                        also no longer be imported by the name of its Java class, unless an
+                        installed package provides it.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Accounts of applications</term>
+                <listitem>
+                    <para>eXide, monex and packageservice each create an account of their own.
+                        Before, the password of such an account was its name, and so it was known to
+                        everybody. These accounts are now created disabled and with a random
+                        password. The applications keep working.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>The status servlet</term>
+                <listitem>
+                    <para>The status servlet (<code>/exist/status</code>) now asks for its token for
+                        every operation. Before, a request from the same machine did not need the
+                        token, and behind a reverse proxy every request comes from the same
+                        machine.</para>
+                </listitem>
+            </varlistentry>
+        </variablelist>
+    </sect1>
+
+    <!-- ================================================================== -->
+
+    <sect1 xml:id="upgrading">
+        <title>Upgrading</title>
+
+        <para>We recommend that you try the upgrade with a copy of your data first, and that you
+            test your applications as the users who normally work with them. If you only test as a
+            <code>dba</code> user, you will not notice most of the new restrictions, because they
+            do not apply to members of the <code>dba</code> group.</para>
+
+        <sect2 xml:id="what-breaks">
+            <title>What May Stop Working</title>
+
+            <para>When eXist-db refuses something, it says so in the response or in
+                <literal>exist.log</literal>. The following table lists the messages you may see,
+                and what you can do about each of them:</para>
+            <informaltable>
+                <tgroup cols="3">
+                    <thead>
+                        <row>
+                            <entry><para>What you see</para></entry>
+                            <entry><para>Cause</para></entry>
+                            <entry><para>What to do</para></entry>
+                        </row>
+                    </thead>
+                    <tbody>
+                        <row>
+                            <entry><para>The REST server answers with status <code>403</code>, or
+                                XML-RPC with <code>User 'guest' is not allowed to submit XQuery for
+                                execution</code></para></entry>
+                            <entry><para>The request submits a query, an XUpdate or a stylesheet
+                                without a login.</para></entry>
+                            <entry><para>Send the name and password of a user with the request, or
+                                see <xref linkend="restrict-submission"/>.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para><code>Permission denied: network access</code></para></entry>
+                            <entry><para>The user may not connect to other hosts, for example with
+                                <code>http:send-request</code> or
+                                <code>doc('https://…')</code>.</para></entry>
+                            <entry><para>See <xref linkend="allow-network"/>.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para><code>User '…' is not allowed to read from the file
+                                system</code></para></entry>
+                            <entry><para>The user is not a member of <code>dba</code>.</para></entry>
+                            <entry><para>Store the file in the database, or run the query as a
+                                <code>dba</code> user.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para><code>Could not find source for: /path/to/file</code></para></entry>
+                            <entry><para><code>fn:unparsed-text</code> looks up a path without a
+                                scheme in the database only.</para></entry>
+                            <entry><para>Write <code>file:///path/to/file</code>. This still
+                                needs a <code>dba</code> user.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para><code>error found while loading module mail</code> (or
+                                <code>sql</code>, <code>jndi</code>,
+                                <code>xslfo</code>)</para></entry>
+                            <entry><para>The module is disabled.</para></entry>
+                            <entry><para>See <xref linkend="enable-module"/>.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para>The text of an external entity is missing from a
+                                document</para></entry>
+                            <entry><para>External entities are no longer loaded.</para></entry>
+                            <entry><para>Resolve the entities before you store the
+                                document.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para><code>Calling an operation requires the
+                                token</code></para></entry>
+                            <entry><para>A script calls the status servlet without the
+                                token.</para></entry>
+                            <entry><para>Send the token, see <link xlink:href="jmx"
+                                >JMX</link>.</para></entry>
+                        </row>
+                        <row>
+                            <entry><para>The package manager shows no packages from the public
+                                repository</para></entry>
+                            <entry><para>The list is fetched as the user who is logged
+                                in.</para></entry>
+                            <entry><para>Log in as a <code>dba</code> user.</para></entry>
+                        </row>
+                    </tbody>
+                </tgroup>
+            </informaltable>
+        </sect2>
+
+        <sect2 xml:id="keep-conf">
+            <title>If You Keep Your Own conf.xml</title>
+
+            <para>Part of the protection is set in <literal>etc/conf.xml</literal> and not in the
+                code. This matters if you copy the <literal>conf.xml</literal> of an older version
+                into the new installation.</para>
+            <important>
+                <para>With the <literal>conf.xml</literal> of an older version, external entities
+                    are still loaded, the four modules stay enabled, and only a <code>dba</code>
+                    user reaches the network, <emphasis>even if other users are members of
+                    <code>system-network</code></emphasis>.</para>
+            </important>
+            <para>We recommend that you start from the new file and repeat your own changes in it.
+                If you would rather keep the old file, change the following parts and restart
+                eXist-db:</para>
+            <orderedlist>
+                <listitem>
+                    <para>Enable the parser features:</para>
+                    <programlisting language="xml" xlink:href="listings/parser-features.xml"/>
+                </listitem>
+                <listitem>
+                    <para>Add the attribute <code>network-access-group</code> to the existing
+                        <code>&lt;xquery&gt;</code> element:</para>
+                    <programlisting language="xml" xlink:href="listings/xquery-attributes.txt"/>
+                    <para>You do not have to add the <code>submission</code> attribute. Without
+                        it, a login is required to submit a query.</para>
+                </listitem>
+                <listitem>
+                    <para>Comment out the modules <code>jndi</code>, <code>mail</code>,
+                        <code>sql</code> and <code>xslfo</code>, unless you use them.</para>
+                </listitem>
+            </orderedlist>
+        </sect2>
+
+        <sect2 xml:id="allow-network">
+            <title>Allowing Network Access</title>
+
+            <para>There are two ways to let a query connect to other hosts. Both use the group
+                <code>system-network</code>.</para>
+            <variablelist>
+                <varlistentry>
+                    <term>For one query</term>
+                    <listitem>
+                        <para>We recommend this way for applications. Let the group own the stored
+                            query and set its <code>setgid</code> bit. Everybody who may execute
+                            this query can then use the network through it, but not through any
+                            other query:</para>
+                        <programlisting language="xquery" xlink:href="listings/setgid.xquery"/>
+                        <warning>
+                            <para>Such a query must not connect to an address which comes from the
+                                request. Otherwise anybody who can call it can reach your internal
+                                network through it.</para>
+                        </warning>
+                    </listitem>
+                </varlistentry>
+                <varlistentry>
+                    <term>For a user</term>
+                    <listitem>
+                        <para>Add the user to the group. All queries of this user may then connect
+                            to any address, including the server itself and its local
+                            network:</para>
+                        <programlisting language="xquery" xlink:href="listings/network-group.xquery"/>
+                        <warning>
+                            <para>Do not add <code>guest</code> to the group. That would open the
+                                network to everyone who can reach the server.</para>
+                        </warning>
+                    </listitem>
+                </varlistentry>
+            </variablelist>
+        </sect2>
+
+        <sect2 xml:id="enable-module">
+            <title>Enabling a Disabled Module</title>
+
+            <para>A disabled module is still present in <literal>etc/conf.xml</literal>, as a
+                comment. To enable it, turn the comment back into an element and restart eXist-db.
+                For the mail module this looks as follows:</para>
+            <programlisting language="xml" xlink:href="listings/mail-module.xml"/>
+            <para>The query that uses the module also needs network access, see <xref
+                linkend="allow-network"/>.</para>
+        </sect2>
+
+        <sect2 xml:id="app-accounts">
+            <title>Accounts of Applications</title>
+
+            <para>Upgrading eXist-db alone does not change the accounts in an existing database.
+                They keep their old, publicly known passwords until you also upgrade the
+                applications, at least to eXide 3.5.6, monex 4.2.5 and packageservice 1.3.15. When
+                one of these versions is installed on eXist-db 6.4.2, it disables its account if
+                that still has the old password.</para>
+            <note>
+                <para>The package manager does not offer updates of packageservice. Download the
+                    package and upload it in the package manager instead.</para>
+            </note>
+            <para>To check the result, run the following query as a <code>dba</code> user. It
+                returns every account whose password is its name:</para>
+            <programlisting language="xquery" xlink:href="listings/find-accounts.xquery"/>
+            <para>You can also stop the accounts of the applications and the <code>guest</code>
+                account from logging in, for example when you cannot upgrade an application right
+                away. Run the following query as a <code>dba</code> user:</para>
+            <programlisting language="xquery" xlink:href="listings/disable-accounts.xquery"/>
+            <para>Requests without a login still run as <code>guest</code>. Only the login with
+                the name and password of one of these accounts is refused.</para>
+        </sect2>
+
+        <sect2 xml:id="restrict-submission">
+            <title>Going Further</title>
+
+            <para>Who may submit a query, an XUpdate or a stylesheet over the REST server and
+                XML-RPC is set with the <code>submission</code> attribute of the elements
+                <code>&lt;xquery&gt;</code>, <code>&lt;xupdate&gt;</code> and
+                <code>&lt;transformer&gt;</code> in <literal>etc/conf.xml</literal>. Since
+                eXist-db 6.4.2 it is <code>authenticated</code> by default: a user who is logged in
+                may, <code>guest</code> may not.</para>
+            <para>If your applications do not submit any, we recommend that you set it to
+                <code>disabled</code>. If a client has to submit queries without a login, the
+                value <code>enabled</code> allows this again. We do not recommend it for an
+                instance which can be reached from the internet. Queries stored in the database
+                are not affected. You can find more measures in <link
+                xlink:href="production_good_practice">Production Use - Good Practice</link>.</para>
+        </sect2>
+    </sect1>
+
+    <!-- ================================================================== -->
+
+    <sect1 xml:id="cannot-upgrade">
+        <title>If You Cannot Upgrade</title>
+
+        <para>If you cannot upgrade yet, the following steps reduce the risk. We tested them with
+            eXist-db 6.4.1. Restart eXist-db after you changed files in
+            <literal>etc</literal>.</para>
+        <important>
+            <para>These steps do not replace the upgrade. Whoever can still run a query of their
+                own, for example in eXide, can read files of the server and connect to other hosts.
+                Only people you trust with access to the server should have an account.</para>
+        </important>
+
+        <variablelist>
+            <varlistentry xml:id="controller-check">
+                <term>Reject the parameters in the controller of your application</term>
+                <listitem>
+                    <para>The REST server of eXist-db understands four parameters on every path
+                        which a controller passes through or forwards, not only below
+                        <code>/exist/rest</code>: <code>_query</code> and <code>_xpath</code> run a
+                        query, <code>_xsl</code> applies a stylesheet, and <code>_source</code>
+                        replaces the response of your application with an error page of the
+                        server.</para>
+                    <para>The controller of an application can refuse all four. It sees them in
+                        the address, also with percent-encoded names, and in the body of a
+                        <code>POST</code> request. Put the following check at the very beginning
+                        of <literal>controller.xql</literal>, before every other rule:</para>
+                    <programlisting language="xquery" xlink:href="listings/controller-reject.xquery"/>
+                    <para>Instead of the <code>&lt;error&gt;</code> element, the controller can
+                        answer with an error page of your own. Build the page in the controller
+                        itself, for example:</para>
+                    <programlisting language="xquery" xlink:href="listings/controller-reject-html.xquery"/>
+                    <para>Do not forward the refused request, neither to a page stored in the
+                        database nor to a query, and do not send it through a
+                        <code>&lt;view&gt;</code>: the forwarded request still carries the
+                        parameters, and eXist-db then runs the query or applies the stylesheet on
+                        the target. To render the page with the templating library, call
+                        <code>templates:apply</code> in the controller itself, in place of the
+                        <code>&lt;html&gt;</code> element above.</para>
+                    <para>This protects only the application which has the check. An application
+                        without a controller is not protected.</para>
+                    <warning>
+                        <para>The check only works if no rule of the controller uses
+                            <code>&lt;cache-control cache="yes"/&gt;</code>. With that element,
+                            eXist-db remembers the answer of the controller for a path and does
+                            not run the controller again for later requests to the same path,
+                            whatever their parameters and their method are. Remove the element
+                            from all rules which pass a request through or forward it.</para>
+                    </warning>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Stop stylesheets from writing files</term>
+                <listitem>
+                    <para>A stylesheet can write files to the server with
+                        <code>xsl:result-document</code>. To stop this, add the second attribute to
+                        <code>&lt;transformer&gt;</code> in <literal>etc/conf.xml</literal>:</para>
+                    <programlisting language="xml" xlink:href="listings/transformer.xml"/>
+                    <para>Stylesheets which use <code>xsl:result-document</code> or call Java
+                        functions no longer work then.</para>
+                    <para>This change works for every way a stylesheet can be sent to eXist-db,
+                        also with the <code>_xsl</code> parameter. It does not stop a stylesheet from
+                        reading files or from connecting to other hosts. Only the upgrade
+                        does.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Reject the parameters with a servlet filter</term>
+                <listitem>
+                    <para>A servlet filter inside eXist-db can refuse every request from outside
+                        which carries one of the four parameters, in the address or in a web form.
+                        It runs before the controller of an
+                        application, so it covers all applications, also those without a
+                        controller. Requests which a controller forwards inside eXist-db are not
+                        affected. Forms and logins keep working.</para>
+                    <para>Such a filter is a small Java class and is not part of eXist-db 6.4.1.
+                        We provide one at <link
+                        xlink:href="https://github.com/eXist-db/reject-parameters-filter"
+                        >github.com/eXist-db/reject-parameters-filter</link> (Maven artifact
+                        <code>org.exist-db:reject-parameters-filter</code>). As long as no filter is
+                        installed, only the applications whose controller begins with the check from
+                        <link linkend="controller-check">the first step</link> are protected.</para>
+                    <para>To install the filter, copy its jar file into
+                        <literal>etc/webapp/WEB-INF/lib</literal> (or its class into
+                        <literal>etc/webapp/WEB-INF/classes</literal>), and add the following before
+                        the closing <code>&lt;/web-app&gt;</code> in
+                        <literal>etc/webapp/WEB-INF/web.xml</literal>:</para>
+                    <programlisting language="xml" xlink:href="listings/servlet-filter.txt"/>
+                    <para>Restart eXist-db afterwards. Check <literal>web.xml</literal> again
+                        after every upgrade of eXist-db, because an upgrade replaces the
+                        file.</para>
+                    <para>The filter rejects <code>_query</code>, <code>_xpath</code>,
+                        <code>_xsl</code> and <code>_source</code> by default. To use a different
+                        list, add an optional <code>parameters</code> init-param to the
+                        <code>&lt;filter&gt;</code> with the names separated by commas.</para>
+                    <para>A filter of this kind also works with older versions. We tested it with
+                        eXist-db 4.11.2, 5.5.2 and 6.4.1. In version 4 the folder is
+                        <literal>webapp/WEB-INF</literal> instead of
+                        <literal>etc/webapp/WEB-INF</literal>.</para>
+                    <para>With <code>_query</code> and <code>_xpath</code> in the list, clients
+                        which send queries to <code>/exist/rest</code> stop working, also for
+                        <code>admin</code>. Reading and storing documents over REST keeps
+                        working.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Limit the operating system user and sandbox the service</term>
+                <listitem>
+                    <para>Run eXist-db as a user of its own which can read and write as little as
+                        possible, see <link xlink:href="production_good_practice#os-perm">Operating
+                        System Permissions</link>.</para>
+                    <para>Then restrict the service itself, see <link
+                        xlink:href="production_good_practice#os-sandbox">Sandboxing the
+                        Service</link>. On Linux with systemd, <code>IPAddressDeny=</code> limits
+                        the hosts eXist-db can connect to, and <code>InaccessiblePaths=</code> and
+                        <code>ProtectHome=</code> limit the files it can read. This also applies to
+                        every stylesheet and query, so it covers what the change to
+                        <code>&lt;transformer&gt;</code> leaves open.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Limit who can reach the server</term>
+                <listitem>
+                    <para>If the instance does not have to be public, allow only known addresses in
+                        the firewall. This is the most effective step, because it also covers
+                        whatever the other steps leave open.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Lock the known accounts</term>
+                <listitem>
+                    <para>Run the following query as a <code>dba</code> user. It stops the accounts
+                        of the applications and the <code>guest</code> account from logging in. The
+                        applications keep working, and requests without a login still run as
+                        <code>guest</code>:</para>
+                    <programlisting language="xquery" xlink:href="listings/disable-accounts.xquery"/>
+                    <para>Set a password for <code>admin</code> if it is still empty. Then check
+                        for other accounts with the query in <xref linkend="app-accounts"/>.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Upgrade the applications</term>
+                <listitem>
+                    <para>Upgrade to at least eXide 3.5.6, monex 4.2.5 and packageservice 1.3.15.
+                        They can be installed on eXist-db 6.1.0 and later. The package manager does
+                        not offer updates of packageservice, so download that package and upload it
+                        in the package manager.</para>
+                    <para>We also recommend that you remove the applications you do not need. If
+                        eXide stays, set <code>guest="no"</code> in
+                        <literal>/db/apps/eXide/configuration.xml</literal>.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Stop external entities</term>
+                <listitem>
+                    <para>Remove the comment around the three parser features in
+                        <literal>etc/conf.xml</literal>:</para>
+                    <programlisting language="xml" xlink:href="listings/parser-features.xml"/>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Close the REST server for direct requests</term>
+                <listitem>
+                    <para>Change the following parameters of the <code>EXistServlet</code> in
+                        <literal>etc/webapp/WEB-INF/web.xml</literal>. All three are needed:</para>
+                    <programlisting language="xml" xlink:href="listings/rest-web.txt"/>
+                    <para>Applications keep working, but clients which call
+                        <code>/exist/rest</code> directly do not. These settings also stop the
+                        <code>_query</code> and <code>_xpath</code> parameters on the paths of your
+                        applications, not only below <code>/exist/rest</code>. They do not affect
+                        the <code>_xsl</code> parameter; reject that with the <link
+                        linkend="controller-check">check in the controller of your
+                        application</link> or with the servlet filter.</para>
+                    <warning>
+                        <para>On eXist-db 6.4.1 set these to <code>disabled</code>, not
+                            <code>authenticated</code>: with <code>authenticated</code> that version
+                            refuses queries from <code>admin</code> as well. Do not remove the REST
+                            servlet from <literal>controller-config.xml</literal> either, because
+                            applications need it to deliver their files.</para>
+                    </warning>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Remove the interfaces you do not need</term>
+                <listitem>
+                    <para>Delete the following lines from
+                        <literal>etc/webapp/WEB-INF/controller-config.xml</literal>:</para>
+                    <programlisting language="xml" xlink:href="listings/controller-config.txt"/>
+                    <para>The first line is XML-RPC, which the Java Admin Client uses. The second is
+                        WebDAV. The third is the status servlet, which monex and some monitoring
+                        tools use.</para>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Check the controllers of your applications</term>
+                <listitem>
+                    <para>Many controllers end with a rule that passes everything else through. Such
+                        a rule delivers every file and runs every query of the application which the
+                        user may access. Applications without a controller pass everything through
+                        as well. We recommend that you forward only the paths you need and end with
+                        a "404 Not Found", see <link
+                        xlink:href="production_good_practice#controller-fallback">Controller
+                        fallback rules</link>.</para>
+                    <note>
+                        <para>This does not replace rejecting <code>_xsl</code>, because the
+                            parameter works on every path that forwards to a stored file.</para>
+                    </note>
+                </listitem>
+            </varlistentry>
+            <varlistentry>
+                <term>Reject the <code>_xsl</code> parameter in your reverse proxy</term>
+                <listitem>
+                    <para>If a reverse proxy runs in front of eXist-db, it can refuse the
+                        <code>_xsl</code> parameter as well, as one more barrier. For nginx, add the
+                        following inside the <code>server</code> block:</para>
+                    <programlisting language="nginx" xlink:href="listings/nginx.txt"/>
+                    <para>Make sure as well that eXist-db can only be reached through the
+                        proxy.</para>
+                    <warning>
+                        <para>This rule only looks at the address of a request. The same parameter
+                            can also be sent in the body of a <code>POST</code> request, and the
+                            rule does not see it there. If your application needs
+                            <code>POST</code> requests, the rule therefore does not protect it.
+                            Use the check in the controller or the servlet filter, which also
+                            cover the body of a request.</para>
+                    </warning>
+                </listitem>
+            </varlistentry>
+        </variablelist>
+    </sect1>
+
+    <!-- ================================================================== -->
+
+    <sect1 xml:id="advisories">
+        <title>Security Advisories</title>
+
+        <para>You can find the details of each vulnerability in the <link condition="_blank"
+            xlink:href="https://github.com/eXist-db/exist/security/advisories">security advisories
+            of eXist-db</link>.</para>
+    </sect1>
+</article>

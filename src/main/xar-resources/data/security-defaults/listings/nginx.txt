@@ -1,0 +1,4 @@
+# reject _xsl in the query string (also percent-encoded); a POST body is not seen here
+if ($args ~* "(_|%5f)(x|%78)(s|%73)(l|%6c)") {
+    return 403;
+}

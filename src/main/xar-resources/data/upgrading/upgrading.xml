@@ -39,6 +39,11 @@
             version of eXist has changed the way it reads data from or stores data into the
             database. Additional steps are required to migrate your data to the new version of
             eXist.</para>
+        <important>
+            <para>eXist-db 6.4.2 restricts access to the file system and the network. Read <link
+                xlink:href="security-defaults#upgrading">Security Defaults</link> before you upgrade from an older version, especially if you keep your
+                own <literal>conf.xml</literal>.</para>
+        </important>
         <para>Always back up your data before upgrading to any new version of eXist.</para>
         <para>Do not install the new version of eXist over the previous version. Instead, install
             the new version into a fresh new directory.</para>
