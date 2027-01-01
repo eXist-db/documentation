@@ -43,6 +43,12 @@ context('Documentation', () => {
         })
     })
 
+    it('should have a copyright line with the current year', () => {
+      const year = Math.max(2027, new Date().getFullYear())
+      cy.get('#copyright')
+        .should('contain.text', `Copyright 2012-${year} eXist-db Project`)
+    })
+
     describe('navbar', () => {
       it('should enable simple search', () => {
         cy.get('.form-control')

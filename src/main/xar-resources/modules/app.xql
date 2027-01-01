@@ -25,3 +25,11 @@ declare function app:bread-nav($node as node(), $model as map(*)) as element(nav
         </div>
     </nav>
 };
+
+(:~
+ : Copyright line for the page footer. The end year follows the current date,
+ : but is never earlier than 2027 (e.g. when the system clock is wrong).
+ :)
+declare function app:copyright($node as node(), $model as map(*)) as element(p) {
+    <p>Copyright 2012-{max((2027, year-from-date(current-date())))} eXist-db Project</p>
+};
